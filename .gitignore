@@ -1,0 +1,40 @@
+# Python venv + cache
+venv/
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+
+# Source builds (regenerable, large)
+charm/
+pbc-0.5.14/
+pbc-0.5.14.tar.gz
+
+# Cloned upstream repos (regenerable, large)
+von-network/
+fabric-samples/
+
+# PDF text extracts (regenerable from material/)
+_pdf_text/
+
+# Compiled artifacts
+*.so
+*.la
+*.lo
+*.o
+
+# Runtime / logs
+*.log
+.env
+
+# OS / editor
+.DS_Store
+*.swp
+*.swo
+.vscode/
+.idea/
+
+# OneDrive nuisance files
+desktop.ini
+*.lnk
+install-fabric.sh
