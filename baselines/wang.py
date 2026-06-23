@@ -22,6 +22,7 @@ other baselines.
 from __future__ import annotations
 
 import hashlib
+import statistics
 import time
 
 from charm.toolbox.pairinggroup import G1, ZR, PairingGroup
@@ -64,11 +65,12 @@ def revoke_one_ns() -> int:
 
 
 def measure_revocation_cumulative(N: int, M_users: int = 1000) -> dict:
-    """Total time for N cumulative revocations.
+    """Total time for N cumulative revocations (FULL execution).
 
     For Wang, there's no per-user witness redistribution — the revocation list
     lives on the blockchain and remaining users just query it. So cumulative
     cost is N * per-op. M_users is accepted for API symmetry but unused.
+    Kept for validation against the composed estimate (revocation_cost_ms).
     """
     _ensure_setup()
     ts = [revoke_one_ns() for _ in range(N)]
@@ -83,6 +85,18 @@ def measure_revocation_cumulative(N: int, M_users: int = 1000) -> dict:
         "p10_ms": sorted(ts)[max(0, N // 10)] / 1e6,
         "p90_ms": sorted(ts)[min(N - 1, (N * 9) // 10)] / 1e6,
     }
+
+
+def revocation_cost_ms(N: int, M_users: int = 1000, samples: int = 30) -> float:
+    """Composed post-revocation maintenance: N chameleon-hash forges.
+
+    Wang has no per-user redistribution (remaining users query the on-chain
+    CRL), so cost is N * forge-unit. Forge unit measured over `samples` reps.
+    M_users accepted for API symmetry but unused.
+    """
+    _ensure_setup()
+    forge = statistics.mean([revoke_one_ns() / 1e6 for _ in range(samples)])
+    return forge * N
 
 
 # ---------------------------------------------------------------------------

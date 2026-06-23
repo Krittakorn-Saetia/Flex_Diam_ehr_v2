@@ -25,6 +25,7 @@ Bivariate polynomial degree t = 100, matching Li's paper (Section VI.A).
 from __future__ import annotations
 
 import hashlib
+import statistics
 import time
 
 from charm.toolbox.pairinggroup import G1, ZR, PairingGroup
@@ -101,7 +102,10 @@ def _gw_polynomial_build_ns(N_revoked: int) -> int:
 
 
 def measure_revocation_cumulative(N: int, M_users: int = 1000) -> dict:
-    """Cumulative cost: GW polynomial build + M_users * per-DT update."""
+    """Cumulative cost: GW polynomial build + M_users * per-DT update (FULL).
+
+    Kept for validation against the composed estimate (revocation_cost_ms).
+    """
     _ensure_setup()
     gw_ns = _gw_polynomial_build_ns(N)
     user_ts = [_update_one_dt_ns(N) for _ in range(M_users)]
@@ -116,6 +120,18 @@ def measure_revocation_cumulative(N: int, M_users: int = 1000) -> dict:
         "total_ms": total / 1e6,
         "mean_per_user_ms": (user_total / M_users) / 1e6,
     }
+
+
+def revocation_cost_ms(N: int, M_users: int = 1000, samples: int = 30) -> float:
+    """Composed post-revocation maintenance: GW polynomial build (full, once) +
+    per-DT authentication-function update over `samples` reps composed x M_users.
+    """
+    _ensure_setup()
+    gw_ms = _gw_polynomial_build_ns(N) / 1e6
+    per_user = statistics.mean(
+        [_update_one_dt_ns(N) / 1e6 for _ in range(samples)]
+    )
+    return gw_ms + per_user * M_users
 
 
 # ---------------------------------------------------------------------------

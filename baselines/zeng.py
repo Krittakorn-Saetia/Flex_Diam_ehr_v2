@@ -28,6 +28,7 @@ FLEX-DIAM and the other baselines.
 from __future__ import annotations
 
 import hashlib
+import statistics
 import time
 
 from charm.toolbox.pairinggroup import G1, G2, GT, ZR, PairingGroup, pair
@@ -84,7 +85,10 @@ def _witness_update_one_user_ns(N_revoked: int) -> int:
 
 
 def measure_revocation_cumulative(N: int, M_users: int = 1000) -> dict:
-    """Total cost: N GM updates + M_users witness updates."""
+    """Total cost: N GM updates + M_users witness updates (FULL execution).
+
+    Kept for validation against the composed estimate (revocation_cost_ms).
+    """
     _ensure_setup()
     gm_total = sum(_gm_revoke_one_ns() for _ in range(N))
     user_total = sum(_witness_update_one_user_ns(N) for _ in range(M_users))
@@ -98,6 +102,22 @@ def measure_revocation_cumulative(N: int, M_users: int = 1000) -> dict:
         "total_ms": total / 1e6,
         "mean_per_user_ms": (user_total / M_users) / 1e6,
     }
+
+
+def revocation_cost_ms(N: int, M_users: int = 1000, samples: int = 30) -> float:
+    """Composed post-revocation maintenance: N GM accumulator updates (full) +
+    per-user witness update measured over `samples` reps and composed x M_users.
+
+    Per-user op is identical across users (same N), so sample-mean x M is an
+    unbiased estimate of the full M-user total. Validated against
+    measure_revocation_cumulative at small N.
+    """
+    _ensure_setup()
+    gm_ms = sum(_gm_revoke_one_ns() for _ in range(N)) / 1e6
+    per_user = statistics.mean(
+        [_witness_update_one_user_ns(N) / 1e6 for _ in range(samples)]
+    )
+    return gm_ms + per_user * M_users
 
 
 # ---------------------------------------------------------------------------

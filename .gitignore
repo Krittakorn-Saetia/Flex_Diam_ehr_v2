@@ -14,6 +14,9 @@ pbc-0.5.14.tar.gz
 von-network/
 fabric-samples/
 
+# Fabric bootstrap installer (one-shot tool, not project source)
+install-fabric.sh
+
 # PDF text extracts (regenerable from material/)
 _pdf_text/
 
@@ -37,4 +40,16 @@ _pdf_text/
 # OneDrive nuisance files
 desktop.ini
 *.lnk
-install-fabric.sh
+
+# ZKP build artifacts (regenerable via zkp/build_zkp.sh; large)
+zkp/build/
+zkp/node_modules/
+*.ptau
+*.zkey
+*.wtns
+
+# Per-model scratch CSVs (the canonical deliverables are
+# exp3_post_revocation_update.csv and exp4_sharing_latency.csv)
+exp3_batched.csv
+exp3_crypto_only.csv
+exp*_run.log
