@@ -18,12 +18,16 @@ from matplotlib.ticker import FuncFormatter, LogLocator
 plt.rcParams.update({
     "font.family": "serif",
     "font.serif": ["DejaVu Serif", "Times New Roman", "Times"],
-    "font.size": 9, "axes.titlesize": 10, "axes.labelsize": 9,
-    "xtick.labelsize": 8, "ytick.labelsize": 8, "legend.fontsize": 8,
-    "axes.linewidth": 0.8, "lines.linewidth": 1.4, "lines.markersize": 5,
-    "axes.grid": True, "grid.alpha": 0.35, "grid.linestyle": ":",
-    "grid.linewidth": 0.5, "savefig.bbox": "tight", "savefig.pad_inches": 0.02,
+    "font.size": 11, "axes.titlesize": 12, "axes.labelsize": 11.5,
+    "xtick.labelsize": 10, "ytick.labelsize": 10, "legend.fontsize": 10,
+    "axes.linewidth": 1.0, "lines.linewidth": 1.8, "lines.markersize": 6.5,
+    "axes.grid": True, "grid.alpha": 0.4, "grid.linestyle": ":",
+    "grid.linewidth": 0.6, "savefig.bbox": "tight", "savefig.pad_inches": 0.04,
 })
+
+# Figure size: ~5x3.3 in for on-screen clarity / journal-style width. For an
+# IEEE conference single-column camera-ready, set FIGSIZE="3.45,2.55".
+_fw, _fh = (float(v) for v in os.environ.get("FIGSIZE", "5.0,3.3").split(","))
 
 # CSV column header -> (legend label, color, marker)
 SCHEMES = [
@@ -52,26 +56,28 @@ def load(path: str):
 
 def plot(csv_path, xlabel, out_name, xlog):
     xs, cols = load(csv_path)
-    fig, ax = plt.subplots(figsize=(3.45, 2.55))
+    fig, ax = plt.subplots(figsize=(_fw, _fh))
     for col, label, color, marker in SCHEMES:
         ax.plot(xs, cols[col], label=label, color=color, marker=marker,
                 linestyle="-", markerfacecolor=color,
-                markeredgecolor="black", markeredgewidth=0.4)
+                markeredgecolor="white", markeredgewidth=0.8)
     ax.set_xlabel(xlabel)
-    ax.set_ylabel("Latency (ms)")
+    ax.set_ylabel("Latency (ms, log scale)")
     ax.set_yscale("log")
     if xlog:
         ax.set_xscale("log")
     else:
-        ax.set_xlim(0, max(xs) * 1.05)
-        ax.yaxis.set_major_locator(LogLocator(base=10, numticks=6))
+        ax.set_xlim(min(xs) - max(xs) * 0.02, max(xs) * 1.03)
+    ax.yaxis.set_major_locator(LogLocator(base=10, numticks=8))
     ax.yaxis.set_major_formatter(FuncFormatter(
         lambda y, _: f"{int(y):,}" if y >= 1 else f"{y:g}"))
-    ax.legend(loc="lower right", frameon=True, framealpha=0.95,
-              edgecolor="#666", borderpad=0.4, handlelength=2.2)
+    # light minor gridlines for the log y-axis -> reads like the journal figure
+    ax.grid(which="major", alpha=0.4, linestyle=":", linewidth=0.6)
+    ax.grid(which="minor", alpha=0.18, linestyle=":", linewidth=0.4)
+    ax.legend(loc="lower right", frameon=True, framealpha=0.96,
+              edgecolor="#888", borderpad=0.5, handlelength=2.0)
     ax.set_axisbelow(True)
     fig.tight_layout()
-    fig.subplots_adjust(left=0.18, bottom=0.18)
     pdf = os.path.join(OUTDIR, out_name + ".pdf")
     fig.savefig(pdf)
     fig.savefig(pdf.replace(".pdf", ".png"), dpi=300)

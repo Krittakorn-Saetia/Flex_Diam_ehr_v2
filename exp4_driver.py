@@ -28,7 +28,9 @@ from baselines import li, wang, zeng
 from flex_diam import chain_meter, cost_model, zkp_meter
 from flex_diam import crypto as fd
 
-N_VALUES = [10, 50, 100, 500, 1000, 5000, 10000]
+# Denser (log-spaced) X sampling for smooth curves; all original template
+# points retained: 10, 50, 100, 500, 1000, 5000, 10000.
+N_VALUES = [10, 25, 50, 100, 250, 500, 1000, 2500, 5000, 7500, 10000]
 BASELINE_UNIT = {
     "Ref [20]": zeng.cross_domain_share_one_ns,
     "Ref [24]": li.cross_domain_share_one_ns,
