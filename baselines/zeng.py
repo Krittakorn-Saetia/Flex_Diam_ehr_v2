@@ -28,10 +28,15 @@ FLEX-DIAM and the other baselines.
 from __future__ import annotations
 
 import hashlib
+import os
 import statistics
 import time
 
 from charm.toolbox.pairinggroup import G1, G2, GT, ZR, PairingGroup, pair
+
+# Same curve as FLEX-DIAM (FLEX_CURVE env var, default BN254). Zeng's pairings
+# are pair(G1, G2), valid on asymmetric BN254.
+_CURVE = os.environ.get("FLEX_CURVE", "BN254")
 
 
 _group: PairingGroup | None = None
@@ -43,7 +48,7 @@ _x = None  # accumulator secret (group manager's private key)
 def _ensure_setup() -> None:
     global _group, _g1, _g2, _x
     if _group is None:
-        _group = PairingGroup("SS512")
+        _group = PairingGroup(_CURVE)
         _g1 = _group.random(G1)
         _g2 = _group.random(G2)
         _x = _group.random(ZR)
@@ -94,7 +99,7 @@ def measure_revocation_cumulative(N: int, M_users: int = 1000) -> dict:
     user_total = sum(_witness_update_one_user_ns(N) for _ in range(M_users))
     total = gm_total + user_total
     return {
-        "scheme": "Zeng [20]",
+        "scheme": "Ref [20]",
         "N": N,
         "M_users": M_users,
         "gm_total_ms": gm_total / 1e6,
@@ -201,9 +206,42 @@ def measure_share_cumulative(N: int) -> dict:
     ts = [cross_domain_share_one_ns() for _ in range(N)]
     total = sum(ts)
     return {
-        "scheme": "Zeng [20]",
+        "scheme": "Ref [20]",
         "N": N,
         "total_ns": total,
         "total_ms": total / 1e6,
         "mean_per_op_ms": (total / N) / 1e6,
     }
+
+
+# ---------------------------------------------------------------------------
+# Fig 2 (authorization throughput) — SERVER-SIDE verification per request.
+# Table III auth row: T_GS^S + T_GS^V + T_ACC + T_BC. Proof generation (T_GS^S)
+# runs on the requester's device; the server pays verification + accumulator
+# membership check (the T_BC read is charged by the driver via chain_meter).
+# ---------------------------------------------------------------------------
+
+
+def _accumulator_check_ns() -> int:
+    """T_ACC: bilinear-accumulator membership verification.
+
+    Nguyen-style check e(W_i, g2^{s_i} * pk) == e(ACC, g2):
+    1 G2 scalar mult + point add + 2 pairings + compare.
+    """
+    _ensure_setup()
+    W_i = _group.random(G1)
+    ACC = _group.random(G1)
+    s_i = _group.random(ZR)
+
+    t0 = time.perf_counter_ns()
+    pk = _g2 ** _x
+    lhs = pair(W_i, (_g2 ** s_i) * pk)
+    rhs = pair(ACC, _g2)
+    _ok = lhs == rhs
+    return time.perf_counter_ns() - t0
+
+
+def auth_verify_one_ns() -> int:
+    """Server-side authorization verification for one request:
+    group-signature verify + accumulator membership check."""
+    return _group_sig_verify_ns() + _accumulator_check_ns()

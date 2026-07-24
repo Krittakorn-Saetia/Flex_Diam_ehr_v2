@@ -13,4 +13,4 @@ export CORE_PEER_TLS_ROOTCERT_FILE="$TN/organizations/peerOrganizations/org1.exa
 export CORE_PEER_MSPCONFIGPATH="$TN/organizations/peerOrganizations/org1.example.com/users/Admin@org1.example.com/msp"
 export CORE_PEER_ADDRESS=localhost:7051
 
-python3 "$(dirname "$0")/exp3_driver.py"
+"$HOME/flex-diam/venv/bin/python" "$(dirname "$0")/exp3_driver.py"

@@ -53,3 +53,24 @@ zkp/node_modules/
 exp3_batched.csv
 exp3_crypto_only.csv
 exp*_run.log
+
+# --- BatchZKP session additions ---
+exp*_rep*.csv
+*_wasm.csv
+*_OLDMODEL.csv
+*_4scheme.csv
+exp3_SS512.csv
+exp3_SS1024.csv
+exp3_BN254.csv
+exp4_SS512.csv
+exp4_SS1024.csv
+exp4_BN254.csv
+exp4_batched.csv
+figs/curves/
+figs/*_batched.*
+fig2.png
+fig2.pdf
+fig3.png
+fig3.pdf
+chaincode/flex/flex
+zkp/batchverify_native/batchverify_native

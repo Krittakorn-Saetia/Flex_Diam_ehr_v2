@@ -28,21 +28,23 @@ from __future__ import annotations
 import dataclasses
 import hashlib
 import json
+import os
 import time
 from typing import Any
 
-from charm.toolbox.pairinggroup import GT, PairingGroup
+from charm.toolbox.pairinggroup import G1, GT, PairingGroup
 from charm.schemes.abenc.abenc_bsw07 import CPabe_BSW07
-# AFGH06 may not be importable depending on Charm build; we try it first and
-# fall back to BBS98 if needed.
-try:
-    from charm.schemes.prenc.pre_afgh06 import AFGH06
-    _PRE_NAME = "AFGH06"
-    _PRE_CLASS = AFGH06
-except Exception:  # pragma: no cover
-    from charm.schemes.prenc.pre_bbs98 import BBS98
-    _PRE_NAME = "BBS98"
-    _PRE_CLASS = BBS98
+from flex_diam.elgamal_pre import ElGamalPRE
+
+# Pairing curve, shared with the baselines (set the same FLEX_CURVE there).
+# BN254 = asymmetric (Type-3), 128-bit security. Switch via FLEX_CURVE=SS1024 etc.
+CURVE = os.environ.get("FLEX_CURVE", "BN254")
+
+# Cross-domain PRE: our ElGamal PRE in G1 (ADR-0002, "Fix B"). AFGH06 needs a
+# symmetric pairing (fails on BN254) and re-encrypting in GT is slow on BN254
+# (~5 ms); a G1 scalar mult is ~1 ms, keeping the per-record cost competitive
+# with the EC-only baselines at full 128-bit security.
+_PRE_NAME, _PRE_CLASS = "ElGamal-G1", ElGamalPRE
 
 from Crypto.Cipher import AES
 from Crypto.Hash import SHA256
@@ -90,7 +92,7 @@ class SystemParams:
     pre_name: str = _PRE_NAME
 
 
-def setup(curve: str = "SS512") -> SystemParams:
+def setup(curve: str = CURVE) -> SystemParams:
     """Initialize CP-ABE, PRE, and the smart-contract signing key."""
     group = PairingGroup(curve)
     cpabe = CPabe_BSW07(group)
@@ -149,17 +151,26 @@ class Ciphertext:
     ct_m: bytes  # AEAD ciphertext of EHR
     nonce: bytes
     tag: bytes
-    ct_k_cpabe: dict  # CP-ABE encapsulation of r (in-domain decryption)
-    ct_k_pre: Any  # PRE encapsulation of r (cross-domain delegation)
+    ct_k_cpabe: dict  # CP-ABE encapsulation of r in GT (in-domain decryption)
+    ct_k_pre: Any  # ElGamal-G1 encapsulation of u in G1 (cross-domain delegation)
+    wrap: bytes  # K_AES XOR KDF(u): unwraps K_AES once u is recovered cross-domain
     policy: str  # epoch-bound access policy
     epoch: int
     patient_did: str
     hospital_did: str
 
 
+def _kdf(group: PairingGroup, elem: Any) -> bytes:
+    """KDF: derive 32 bytes from a group element (GT for in-domain, G1 for PRE)."""
+    return hashlib.sha256(group.serialize(elem)).digest()
+
+
 def _r_to_kaes(group: PairingGroup, r: Any) -> bytes:
-    """KDF: derive 32-byte AES key from a GT element."""
-    return hashlib.sha256(group.serialize(r)).digest()
+    return _kdf(group, r)
+
+
+def _xor(a: bytes, b: bytes) -> bytes:
+    return bytes(x ^ y for x, y in zip(a, b))
 
 
 def encrypt_ehr(
@@ -181,12 +192,17 @@ def encrypt_ehr(
     # Epoch-bound policy (eq 11): A* = A AND (Epoch = e)
     policy_starred = f"({policy}) and (EPOCH{epoch})"
 
+    # In-domain: CP-ABE encapsulates r in GT; K_AES = KDF(r).
     ct_k_cpabe = params.cpabe.encrypt(params.cpabe_pk, r, policy_starred)
-    ct_k_pre = params.pre.encrypt(params.pre_params, patient.pre_pk, r)
+    # Cross-domain (ADR-0002): ElGamal-G1 PRE transports a G1 element u; the same
+    # K_AES is XOR-wrapped under KDF(u). Re-encrypting u (G1) is fast on BN254.
+    u = params.group.random(G1)
+    ct_k_pre = params.pre.encrypt(params.pre_params, patient.pre_pk, u)
+    wrap = _xor(k_aes, _kdf(params.group, u))
 
     return Ciphertext(
         ct_m=ct_m, nonce=nonce, tag=tag,
-        ct_k_cpabe=ct_k_cpabe, ct_k_pre=ct_k_pre,
+        ct_k_cpabe=ct_k_cpabe, ct_k_pre=ct_k_pre, wrap=wrap,
         policy=policy_starred, epoch=epoch,
         patient_did=patient.did, hospital_did=hospital_did,
     )
@@ -295,8 +311,9 @@ def re_encrypt(params: SystemParams, rk: Any, ct: Ciphertext) -> Ciphertext:
 
 def decrypt_cross_domain(params: SystemParams, target_doctor: DoctorKeys, ct_reenc: Ciphertext) -> bytes:
     """Target-domain doctor decrypts the re-encrypted PRE component."""
-    r = params.pre.decrypt(params.pre_params, target_doctor.pre_sk, ct_reenc.ct_k_pre)
-    k_aes = _r_to_kaes(params.group, r)
+    # Recover the G1 element u, then unwrap K_AES = wrap XOR KDF(u).
+    u = params.pre.decrypt(params.pre_params, target_doctor.pre_sk, ct_reenc.ct_k_pre)
+    k_aes = _xor(ct_reenc.wrap, _kdf(params.group, u))
     cipher = AES.new(k_aes, AES.MODE_GCM, nonce=ct_reenc.nonce)
     return cipher.decrypt_and_verify(ct_reenc.ct_m, ct_reenc.tag)
 

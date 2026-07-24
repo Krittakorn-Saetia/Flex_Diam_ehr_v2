@@ -22,10 +22,15 @@ other baselines.
 from __future__ import annotations
 
 import hashlib
+import os
 import statistics
 import time
 
 from charm.toolbox.pairinggroup import G1, ZR, PairingGroup
+
+# Same curve as FLEX-DIAM (FLEX_CURVE env var, default BN254). Wang is EC/field
+# only (no pairings), so any curve works.
+_CURVE = os.environ.get("FLEX_CURVE", "BN254")
 
 
 _group: PairingGroup | None = None
@@ -35,7 +40,7 @@ _g = None
 def _ensure_setup() -> None:
     global _group, _g
     if _group is None:
-        _group = PairingGroup("SS512")
+        _group = PairingGroup(_CURVE)
         _g = _group.random(G1)
 
 
@@ -76,7 +81,7 @@ def measure_revocation_cumulative(N: int, M_users: int = 1000) -> dict:
     ts = [revoke_one_ns() for _ in range(N)]
     total = sum(ts)
     return {
-        "scheme": "Wang [28]",
+        "scheme": "Ref [28]",
         "N": N,
         "M_users": M_users,
         "total_ns": total,
@@ -126,6 +131,16 @@ def cross_domain_verify_one_ns() -> int:
     return time.perf_counter_ns() - t0
 
 
+def auth_verify_one_ns() -> int:
+    """Fig 2 (authorization throughput) — server-side verification per request.
+
+    Table III auth row: T_CL^S + T_CL^V + T_BC. Signature generation runs on
+    the requester's device; the server pays the certificateless verification
+    (the T_BC read is charged by the driver via chain_meter).
+    """
+    return cross_domain_verify_one_ns()
+
+
 def measure_share_cumulative(N: int) -> dict:
     """Total per-record verification time for N cross-domain shares.
 
@@ -135,7 +150,7 @@ def measure_share_cumulative(N: int) -> dict:
     ts = [cross_domain_verify_one_ns() for _ in range(N)]
     total = sum(ts)
     return {
-        "scheme": "Wang [28]",
+        "scheme": "Ref [28]",
         "N": N,
         "total_ns": total,
         "total_ms": total / 1e6,

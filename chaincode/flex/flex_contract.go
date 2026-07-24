@@ -14,6 +14,7 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
 	"strconv"
 
@@ -85,6 +86,34 @@ func (s *FlexContract) RegisterRevocation(
 		return fmt.Errorf("revID must be non-empty")
 	}
 	return ctx.GetStub().PutState(rlPrefix+revID, []byte("1"))
+}
+
+// RevokeBatch registers a batch of revocations AND advances the epoch in one
+// transaction (BatchZKP paper eqs: RL <- RL ∪ RevIDs, then Epoch <- Epoch+1).
+// This is FLEX-DIAM's bulk-revocation path measured in Fig 3: the cost of
+// revoking N users is a single submit->commit regardless of N, because epoch
+// advancement — not per-user state surgery — is what invalidates credentials.
+// Returns the new epoch.
+func (s *FlexContract) RevokeBatch(
+	ctx contractapi.TransactionContextInterface,
+	revIDsJSON string,
+) (int, error) {
+	var ids []string
+	if err := json.Unmarshal([]byte(revIDsJSON), &ids); err != nil {
+		return 0, fmt.Errorf("RevokeBatch: bad ids JSON: %w", err)
+	}
+	if len(ids) == 0 {
+		return 0, fmt.Errorf("RevokeBatch: empty id list")
+	}
+	for _, id := range ids {
+		if id == "" {
+			return 0, fmt.Errorf("RevokeBatch: empty id in list")
+		}
+		if err := ctx.GetStub().PutState(rlPrefix+id, []byte("1")); err != nil {
+			return 0, fmt.Errorf("RevokeBatch: put %s: %w", id, err)
+		}
+	}
+	return s.AdvanceEpoch(ctx)
 }
 
 // IsRevoked is the revocation check used in eq 17 (Validrev).

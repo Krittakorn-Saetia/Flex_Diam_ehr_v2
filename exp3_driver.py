@@ -26,9 +26,9 @@ import sys
 from baselines import li, wang, zeng
 from flex_diam import chain_meter, cost_model
 
-# Denser X sampling for smooth curves (all original template points retained:
-# 10, 50, 100, 200, 500, 750, 1000; intermediates added).
-N_VALUES = [10, 50, 100, 150, 200, 300, 400, 500, 600, 750, 900, 1000]
+# Denser X sampling for smooth curves; extended to 2000 revoked users.
+N_VALUES = [10, 50, 100, 150, 200, 300, 400, 500, 600, 750, 900, 1000,
+            1250, 1500, 1750, 2000]
 SCHEME_MODS = {"Ref [20]": zeng, "Ref [24]": li, "Ref [28]": wang}
 
 

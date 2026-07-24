@@ -25,10 +25,15 @@ Bivariate polynomial degree t = 100, matching Li's paper (Section VI.A).
 from __future__ import annotations
 
 import hashlib
+import os
 import statistics
 import time
 
 from charm.toolbox.pairinggroup import G1, ZR, PairingGroup
+
+# Same curve as FLEX-DIAM (FLEX_CURVE env var, default BN254). Li is EC/field
+# only (no pairings), so any curve works.
+_CURVE = os.environ.get("FLEX_CURVE", "BN254")
 
 
 _group: PairingGroup | None = None
@@ -39,7 +44,7 @@ T_DEG = 100  # bivariate polynomial degree (Li Section VI.A)
 def _ensure_setup() -> None:
     global _group, _g
     if _group is None:
-        _group = PairingGroup("SS512")
+        _group = PairingGroup(_CURVE)
         _g = _group.random(G1)
 
 
@@ -112,7 +117,7 @@ def measure_revocation_cumulative(N: int, M_users: int = 1000) -> dict:
     user_total = sum(user_ts)
     total = gw_ns + user_total
     return {
-        "scheme": "Li [24]",
+        "scheme": "Ref [24]",
         "N": N,
         "M_users": M_users,
         "gw_total_ms": gw_ns / 1e6,
@@ -163,9 +168,46 @@ def measure_share_cumulative(N: int) -> dict:
     ts = [cross_domain_share_one_ns() for _ in range(N)]
     total = sum(ts)
     return {
-        "scheme": "Li [24]",
+        "scheme": "Ref [24]",
         "N": N,
         "total_ns": total,
         "total_ms": total / 1e6,
         "mean_per_op_ms": (total / N) / 1e6,
     }
+
+
+# ---------------------------------------------------------------------------
+# Fig 2 (authorization throughput) — SERVER-SIDE verification per request.
+# Table III auth row: T_KA + T_AUTH + T_REV — all local (no on-chain read;
+# SRAA has no consortium chain in the authentication path).
+# Receiver/GW-side ops per SRAA Section IV (cross-domain access):
+#   - phi*_ij = g*_i(PID_j): bivariate-slice evaluation, degree t=100 (Horner)
+#   - chameleon-hash reconstruction: 2 EC scalar mults + point add + hash
+#   - signature check via the shared secret: 1 hash compare
+#   - revocation validity (T_REV, local function-state check): 1 hash
+# ---------------------------------------------------------------------------
+
+
+def auth_verify_one_ns() -> int:
+    """Server-side authorization verification for one SRAA request."""
+    _ensure_setup()
+    # Pre-generate inputs outside the timer
+    pid = _group.random(ZR)
+    gi_coeffs = [_group.random(ZR) for _ in range(T_DEG + 1)]
+    m = _group.random(ZR)
+    r_ch = _group.random(ZR)
+    h_pt = _g ** _group.init(ZR, 5)  # second chameleon base (static)
+
+    t0 = time.perf_counter_ns()
+    # bivariate-slice eval g*_i(PID_j), Horner over degree-100 coefficients
+    val = gi_coeffs[-1]
+    for c in reversed(gi_coeffs[:-1]):
+        val = val * pid + c
+    # chameleon hash reconstruction ch = g^m * h^r
+    ch = (_g ** m) * (h_pt ** r_ch)
+    pid_hat = hashlib.sha256(_group.serialize(ch)).digest()
+    # signature check via shared authentication value (hash compare)
+    sig_ok = hashlib.sha256(_group.serialize(val) + pid_hat).digest()
+    # local revocation-state check (T_REV)
+    _rev = hashlib.sha256(sig_ok + b"rev-state").digest()
+    return time.perf_counter_ns() - t0

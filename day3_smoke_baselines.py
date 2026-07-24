@@ -15,7 +15,7 @@ from baselines import li, wang, zeng
 def main() -> int:
     print("=== Day 3 baseline smoke (SS512, M_users=100 to keep smoke fast) ===\n")
 
-    for name, mod in [("Zeng [20]", zeng), ("Li [24]", li), ("Wang [28]", wang)]:
+    for name, mod in [("Ref [20]", zeng), ("Ref [24]", li), ("Ref [28]", wang)]:
         print(f"--- {name} ---")
         # Revocation at small N
         r = mod.measure_revocation_cumulative(N=10, M_users=100)
